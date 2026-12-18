@@ -1,0 +1,616 @@
+<!DOCTYPE html>
+<html lang="zh-cn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>信息查询系统</title>
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            font-family: 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #0f0f23 0%, #1a1a2e 100%);
+            color: #e0e0e0;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 40px 20px;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 1200px;
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: 32px;
+        }
+
+        .header h1 {
+            color: #00d4ff;
+            font-size: 2.2em;
+            text-shadow: 0 0 10px rgba(0, 212, 255, 0.5);
+        }
+
+        .header p {
+            color: #8899aa;
+            margin-top: 6px;
+            font-size: 0.95em;
+        }
+
+        .header .name-hint {
+            display: inline-block;
+            margin-top: 10px;
+            background: rgba(0, 212, 255, 0.1);
+            border: 1px solid rgba(0, 212, 255, 0.2);
+            border-radius: 20px;
+            padding: 6px 18px;
+            font-size: 0.85em;
+            color: #00d4ff;
+        }
+
+        /* ---- Upload ---- */
+        .upload-zone {
+            border: 2px dashed rgba(0, 212, 255, 0.35);
+            border-radius: 14px;
+            padding: 48px 20px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s;
+            background: rgba(255, 255, 255, 0.02);
+            margin-bottom: 24px;
+        }
+        .upload-zone:hover,
+        .upload-zone.dragover {
+            border-color: #00d4ff;
+            background: rgba(0, 212, 255, 0.07);
+        }
+        .upload-zone .icon { font-size: 52px; color: #00d4ff; margin-bottom: 14px; }
+        .upload-zone .text { font-size: 1.1em; color: #aabbcc; }
+        .upload-zone .hint { font-size: 0.85em; color: #556677; margin-top: 8px; }
+        .upload-zone input[type="file"] { display: none; }
+
+        /* ---- File info bar ---- */
+        .file-bar {
+            display: none;
+            align-items: center;
+            gap: 14px;
+            background: rgba(0, 212, 255, 0.08);
+            border: 1px solid rgba(0, 212, 255, 0.25);
+            border-radius: 10px;
+            padding: 12px 20px;
+            margin-bottom: 24px;
+            flex-wrap: wrap;
+        }
+        .file-bar .dot { width: 8px; height: 8px; border-radius: 50%; background: #00d4ff; flex-shrink: 0; }
+        .file-bar .fname { flex: 1; color: #00d4ff; font-weight: 600; min-width: 120px; }
+        .file-bar .fmeta { color: #778899; font-size: 0.88em; white-space: nowrap; }
+        .file-bar .rm-btn {
+            background: none; border: 1px solid rgba(255,80,80,0.35);
+            color: #ff6666; padding: 4px 14px; border-radius: 6px;
+            cursor: pointer; font-size: 0.85em;
+        }
+        .file-bar .rm-btn:hover { background: rgba(255,80,80,0.12); }
+
+        /* ---- Search ---- */
+        .search-wrap {
+            display: none;
+            position: relative;
+            margin-bottom: 20px;
+        }
+        .search-wrap input {
+            width: 100%;
+            padding: 14px 48px 14px 20px;
+            border: 1px solid rgba(0, 212, 255, 0.25);
+            border-radius: 12px;
+            background: rgba(255, 255, 255, 0.05);
+            color: #e0e0e0;
+            font-size: 1.05em;
+            outline: none;
+            transition: border 0.3s, box-shadow 0.3s;
+        }
+        .search-wrap input:focus {
+            border-color: #00d4ff;
+            box-shadow: 0 0 16px rgba(0, 212, 255, 0.15);
+        }
+        .search-wrap input::placeholder { color: #556677; }
+        .search-wrap .clear-btn {
+            position: absolute;
+            right: 14px;
+            top: 50%;
+            transform: translateY(-50%);
+            background: none; border: none;
+            color: #556677;
+            font-size: 1.6em;
+            cursor: pointer;
+            display: none;
+            padding: 4px;
+            line-height: 1;
+        }
+        .search-wrap .clear-btn:hover { color: #e0e0e0; }
+
+        /* ---- Result stat ---- */
+        .stat-bar {
+            display: none;
+            color: #8899aa;
+            font-size: 0.9em;
+            margin-bottom: 12px;
+            padding: 0 4px;
+        }
+        .stat-bar strong { color: #00d4ff; }
+
+        /* ---- Table ---- */
+        .table-wrap {
+            display: none;
+            overflow-x: auto;
+            border-radius: 12px;
+            border: 1px solid rgba(0, 212, 255, 0.1);
+            background: rgba(255, 255, 255, 0.02);
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.9em;
+            min-width: 640px;
+        }
+        th {
+            background: rgba(0, 212, 255, 0.1);
+            color: #00d4ff;
+            padding: 12px 14px;
+            text-align: left;
+            font-weight: 600;
+            white-space: nowrap;
+            position: sticky;
+            top: 0;
+        }
+        td {
+            padding: 11px 14px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+            white-space: nowrap;
+            cursor: pointer;
+            transition: background 0.15s;
+        }
+        tbody tr:hover td { background: rgba(0, 212, 255, 0.07); }
+        tbody tr:active td { background: rgba(0, 212, 255, 0.12); }
+        tr:last-child td { border-bottom: none; }
+
+        .no-data {
+            display: none;
+            text-align: center;
+            padding: 40px;
+            color: #556677;
+            border-radius: 12px;
+            border: 1px solid rgba(255,255,255,0.05);
+        }
+
+        .loading {
+            display: none;
+            text-align: center;
+            padding: 30px;
+            color: #00d4ff;
+        }
+        .loading::after {
+            content: '';
+            display: inline-block;
+            width: 22px; height: 22px;
+            border: 3px solid rgba(0,212,255,0.2);
+            border-top-color: #00d4ff;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+            margin-left: 10px;
+            vertical-align: middle;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        /* ======== Detail Modal ======== */
+        .modal-overlay {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.7);
+            backdrop-filter: blur(4px);
+            z-index: 1000;
+            justify-content: center;
+            align-items: center;
+            padding: 24px;
+            animation: fadeIn 0.25s ease;
+        }
+        .modal-overlay.active { display: flex; }
+
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes slideUp { from { opacity: 0; transform: translateY(30px) scale(0.97); } to { opacity: 1; transform: translateY(0) scale(1); } }
+
+        .modal-card {
+            background: #1a1a30;
+            border: 1px solid rgba(0, 212, 255, 0.2);
+            border-radius: 18px;
+            width: 100%;
+            max-width: 620px;
+            max-height: 90vh;
+            overflow-y: auto;
+            padding: 36px 32px 28px;
+            position: relative;
+            animation: slideUp 0.3s ease;
+            box-shadow: 0 24px 80px rgba(0, 0, 0, 0.6);
+        }
+
+        .modal-card::-webkit-scrollbar { width: 6px; }
+        .modal-card::-webkit-scrollbar-track { background: transparent; }
+        .modal-card::-webkit-scrollbar-thumb { background: rgba(0,212,255,0.25); border-radius: 3px; }
+
+        .modal-close {
+            position: absolute;
+            top: 16px;
+            right: 18px;
+            background: none;
+            border: none;
+            color: #556677;
+            font-size: 28px;
+            cursor: pointer;
+            line-height: 1;
+            padding: 4px;
+            transition: color 0.2s;
+        }
+        .modal-close:hover { color: #ff6666; }
+
+        .modal-title {
+            color: #00d4ff;
+            font-size: 1.3em;
+            margin-bottom: 24px;
+            padding-bottom: 14px;
+            border-bottom: 1px solid rgba(0, 212, 255, 0.15);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .detail-grid {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+
+        .detail-item {
+            display: flex;
+            border-radius: 8px;
+            transition: background 0.15s;
+        }
+        .detail-item:hover { background: rgba(255, 255, 255, 0.03); }
+
+        .detail-label {
+            width: 100px;
+            flex-shrink: 0;
+            padding: 10px 14px;
+            color: #8899aa;
+            font-size: 0.88em;
+            font-weight: 500;
+        }
+
+        .detail-value {
+            flex: 1;
+            padding: 10px 14px;
+            color: #f0f0f0;
+            font-size: 0.95em;
+            word-break: break-all;
+        }
+
+        .detail-item.remark .detail-value {
+            background: rgba(255, 255, 255, 0.03);
+            border-radius: 6px;
+            line-height: 1.7;
+        }
+
+        /* ---- Responsive ---- */
+        @media (max-width: 640px) {
+            body { padding: 20px 12px; }
+            .header h1 { font-size: 1.6em; }
+            .upload-zone { padding: 28px 16px; }
+            .upload-zone .icon { font-size: 38px; }
+            .modal-card { padding: 24px 18px; }
+            .detail-label { width: 76px; font-size: 0.82em; padding: 10px 8px; }
+            .detail-value { font-size: 0.88em; padding: 10px 8px; }
+            th, td { padding: 8px 10px; font-size: 0.8em; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>信息查询系统</h1>
+            <p>上传 Excel 文件，输入任意字段快速检索 · 点击行记录查看详情</p>
+            <span class="name-hint">按姓名查询最准确</span>
+        </div>
+
+        <!-- Upload -->
+        <div class="upload-zone" id="uploadZone">
+            <div class="icon">📂</div>
+            <div class="text">点击上传或拖拽 Excel 文件到此处</div>
+            <div class="hint">支持 .xlsx / .xls 格式</div>
+            <input type="file" id="fileInput" accept=".xlsx,.xls">
+        </div>
+
+        <!-- File bar -->
+        <div class="file-bar" id="fileBar">
+            <span class="dot"></span>
+            <span class="fname" id="fileName"></span>
+            <span class="fmeta" id="fileMeta"></span>
+            <button class="rm-btn" id="removeFile">移除</button>
+        </div>
+
+        <!-- Search -->
+        <div class="search-wrap" id="searchWrap">
+            <input type="text" id="searchInput" placeholder="输入姓名或其他字段内容搜索">
+            <button class="clear-btn" id="clearBtn">&times;</button>
+        </div>
+
+        <div class="stat-bar" id="statBar">共找到 <strong id="statCount">0</strong> 条结果</div>
+
+        <div class="loading" id="loading">正在解析</div>
+
+        <div class="table-wrap" id="tableWrap">
+            <table>
+                <thead id="tableHead"></thead>
+                <tbody id="tableBody"></tbody>
+            </table>
+        </div>
+
+        <div class="no-data" id="noData">未找到匹配的记录</div>
+    </div>
+
+    <!-- Detail Modal -->
+    <div class="modal-overlay" id="modalOverlay">
+        <div class="modal-card">
+            <button class="modal-close" id="modalClose">&times;</button>
+            <div class="modal-title">
+                <span>📄</span>
+                <span>详细信息</span>
+            </div>
+            <div class="detail-grid" id="detailGrid"></div>
+        </div>
+    </div>
+
+    <script>
+        let allData = [];
+        let headers = [];
+        let isComposing = false;
+
+        /* DOM refs */
+        const uploadZone = document.getElementById('uploadZone');
+        const fileInput = document.getElementById('fileInput');
+        const fileBar = document.getElementById('fileBar');
+        const fileName = document.getElementById('fileName');
+        const fileMeta = document.getElementById('fileMeta');
+        const removeFile = document.getElementById('removeFile');
+        const searchWrap = document.getElementById('searchWrap');
+        const searchInput = document.getElementById('searchInput');
+        const clearBtn = document.getElementById('clearBtn');
+        const statBar = document.getElementById('statBar');
+        const statCount = document.getElementById('statCount');
+        const loading = document.getElementById('loading');
+        const tableWrap = document.getElementById('tableWrap');
+        const tableHead = document.getElementById('tableHead');
+        const tableBody = document.getElementById('tableBody');
+        const noData = document.getElementById('noData');
+        const modalOverlay = document.getElementById('modalOverlay');
+        const modalClose = document.getElementById('modalClose');
+        const detailGrid = document.getElementById('detailGrid');
+
+        /* ---- Upload ---- */
+        uploadZone.addEventListener('click', () => fileInput.click());
+
+        uploadZone.addEventListener('dragover', e => {
+            e.preventDefault();
+            uploadZone.classList.add('dragover');
+        });
+        uploadZone.addEventListener('dragleave', () => {
+            uploadZone.classList.remove('dragover');
+        });
+        uploadZone.addEventListener('drop', e => {
+            e.preventDefault();
+            uploadZone.classList.remove('dragover');
+            if (e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]);
+        });
+
+        fileInput.addEventListener('change', () => {
+            if (fileInput.files[0]) handleFile(fileInput.files[0]);
+        });
+
+        removeFile.addEventListener('click', resetUI);
+
+        /* ---- IME composition handling ---- */
+        searchInput.addEventListener('compositionstart', () => { isComposing = true; });
+        searchInput.addEventListener('compositionend', () => {
+            isComposing = false;
+            const q = searchInput.value.trim();
+            clearBtn.style.display = searchInput.value ? 'block' : 'none';
+            doSearch(q);
+        });
+
+        /* ---- Search ---- */
+        clearBtn.addEventListener('click', () => {
+            searchInput.value = '';
+            clearBtn.style.display = 'none';
+            doSearch('');
+        });
+
+        searchInput.addEventListener('input', () => {
+            if (isComposing) return;
+            const q = searchInput.value.trim();
+            clearBtn.style.display = searchInput.value ? 'block' : 'none';
+            doSearch(q);
+        });
+
+        /* ---- Modal ---- */
+        modalClose.addEventListener('click', closeModal);
+        modalOverlay.addEventListener('click', e => {
+            if (e.target === modalOverlay) closeModal();
+        });
+        document.addEventListener('keydown', e => {
+            if (e.key === 'Escape') closeModal();
+        });
+
+        function closeModal() {
+            modalOverlay.classList.remove('active');
+        }
+
+        /* ---- Core ---- */
+        function handleFile(file) {
+            const ext = file.name.split('.').pop().toLowerCase();
+            if (!['xlsx', 'xls'].includes(ext)) {
+                alert('请上传 .xlsx 或 .xls 格式的文件');
+                return;
+            }
+
+            showLoading();
+
+            const reader = new FileReader();
+            reader.onload = function (e) {
+                try {
+                    const wb = XLSX.read(e.target.result, { type: 'array' });
+                    const ws = wb.Sheets[wb.SheetNames[0]];
+                    const json = XLSX.utils.sheet_to_json(ws, { defval: '' });
+
+                    if (!json.length) {
+                        alert('文件内容为空');
+                        resetUI();
+                        return;
+                    }
+
+                    // 前向填充：处理合并单元格导致的空值
+                    const keys = Object.keys(json[0]);
+                    for (let i = 1; i < json.length; i++) {
+                        for (const k of keys) {
+                            if (json[i][k] === '' && json[i-1][k] !== '') {
+                                json[i][k] = json[i-1][k];
+                            }
+                        }
+                    }
+
+                    // 清洗数据：去除首尾空格和零宽字符
+                    for (const row of json) {
+                        for (const k of keys) {
+                            if (typeof row[k] === 'string') {
+                                row[k] = row[k].trim().replace(/[​-‍﻿]/g, '');
+                            }
+                        }
+                    }
+
+                    headers = Object.keys(json[0]);
+                    allData = json;
+
+                    fileName.textContent = file.name;
+                    fileMeta.textContent = `${headers.length} 列 · ${allData.length} 行`;
+                    fileBar.style.display = 'flex';
+                    uploadZone.style.display = 'none';
+                    searchWrap.style.display = 'block';
+
+                    hideLoading();
+                    renderTable(allData);
+                } catch (err) {
+                    alert('解析失败：' + err.message);
+                    resetUI();
+                }
+            };
+            reader.readAsArrayBuffer(file);
+        }
+
+        function doSearch(q) {
+            if (!q) {
+                renderTable(allData);
+                return;
+            }
+            const lower = q.toLowerCase();
+            const filtered = allData.filter(row =>
+                headers.some(h => String(row[h]).toLowerCase().includes(lower))
+            );
+            renderTable(filtered);
+        }
+
+        function renderTable(data) {
+            if (!data.length) {
+                tableWrap.style.display = 'none';
+                noData.style.display = 'block';
+                statBar.style.display = 'block';
+                statCount.textContent = '0';
+                return;
+            }
+
+            let theadHtml = '<tr>';
+            headers.forEach(h => {
+                theadHtml += `<th>${esc(h)}</th>`;
+            });
+            theadHtml += '</tr>';
+            tableHead.innerHTML = theadHtml;
+
+            let tbodyHtml = '';
+            data.forEach((row, idx) => {
+                tbodyHtml += `<tr data-index="${idx}">`;
+                headers.forEach(h => {
+                    tbodyHtml += `<td>${esc(String(row[h]))}</td>`;
+                });
+                tbodyHtml += '</tr>';
+            });
+            tableBody.innerHTML = tbodyHtml;
+
+            // Bind row click to detail
+            tableBody.querySelectorAll('tr').forEach(tr => {
+                tr.addEventListener('click', () => {
+                    const idx = parseInt(tr.dataset.index, 10);
+                    const rowData = data[idx];
+                    if (rowData) showDetail(rowData);
+                });
+            });
+
+            tableWrap.style.display = 'block';
+            noData.style.display = 'none';
+            statBar.style.display = 'block';
+            statCount.textContent = data.length;
+        }
+
+        /* ---- Detail modal ---- */
+        function showDetail(row) {
+            let html = '';
+            headers.forEach((h, i) => {
+                const val = String(row[h]);
+                const cls = h === '备注' || h === 'remark' || h === '备注说明' ? ' detail-item remark' : ' detail-item';
+                html += `
+                    <div class="${cls}">
+                        <div class="detail-label">${esc(h)}</div>
+                        <div class="detail-value">${esc(val) || '<span style="color:#556677">—</span>'}</div>
+                    </div>
+                `;
+            });
+            detailGrid.innerHTML = html;
+            modalOverlay.classList.add('active');
+        }
+
+        /* ---- UI helpers ---- */
+        function showLoading() { loading.style.display = 'block'; }
+        function hideLoading() { loading.style.display = 'none'; }
+
+        function resetUI() {
+            allData = [];
+            headers = [];
+            fileInput.value = '';
+            fileBar.style.display = 'none';
+            uploadZone.style.display = 'block';
+            searchWrap.style.display = 'none';
+            searchInput.value = '';
+            clearBtn.style.display = 'none';
+            tableWrap.style.display = 'none';
+            noData.style.display = 'none';
+            statBar.style.display = 'none';
+            loading.style.display = 'none';
+        }
+
+        function esc(s) {
+            const d = document.createElement('div');
+            d.textContent = s;
+            return d.innerHTML;
+        }
+    </script>
+</body>
+</html>
